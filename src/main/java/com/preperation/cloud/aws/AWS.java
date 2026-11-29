@@ -1,4 +1,4 @@
-package com.preperation.cloud;
+package com.preperation.cloud.aws;
 
 /*
  * =====================================================================================
