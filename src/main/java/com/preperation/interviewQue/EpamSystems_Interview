@@ -13,7 +13,13 @@ Q) Filter out the most frequent words and sort them lexicographically.
 
     // 1) Using streams and collectors:
     public static List<String> mostFrequentWordsSorted(String[] words) {
-
+        Arrays.stream(words)
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting())) // count frequency
+                .entrySet().stream()
+                .collect(Collectors.groupingBy(Map.Entry::getValue, TreeMap::new, Collectors.mapping(Map.Entry::getKey, Collectors.toList()))) // group by frequency
+                .lastEntry().getValue().stream() // get the list of words with max frequency
+                .sorted() // sort lexicographically
+                .forEach(System.out::println); // print result
     }
 
     //2) Using a traditional loop-based approach:
@@ -64,14 +70,9 @@ Q) What will be the output of this code?
     public class ChildClass extends ParentClass {
         @Override
         public int parentMethod() throws Exception {
-            try {
-                return 10 / 0;
-            } catch (Exception e) {
-                return -1;
-            }
+            return 1;
         }
     }
-    (Note: the code as pasted had typos/garbled method signatures - reconstructed above to the intended, compilable shape.)
 =>  This does NOT run - it fails at COMPILE TIME.
     Root cause: ArithmeticException is an UNCHECKED exception (extends RuntimeException), so ParentClass.parentMethod()
     effectively declares NO checked exceptions. When ChildClass overrides it and declares "throws Exception" (a broader,
