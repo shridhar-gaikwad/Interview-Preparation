@@ -34,7 +34,8 @@ Real-world example
 -------------------------------------------------------------------------------------
                                   Kubernetes Architecture
 -------------------------------------------------------------------------------------
-Kubernetes has a master-slave architecture. The master node is responsible for managing the cluster, while the worker nodes run the application containers. The master node contains components like the API server, scheduler, and controller manager, while the worker nodes contain components like the kubelet and kube-proxy.
+Kubernetes has a master-slave architecture. The master node is responsible for managing the cluster, while the worker nodes run the application containers.
+The master node contains components like the API server, scheduler, and controller manager, while the worker nodes contain components like the kubelet and kube-proxy.
 Kubernetes architecture consists of two major parts:
     A) Control Plane
     B) Worker Nodes

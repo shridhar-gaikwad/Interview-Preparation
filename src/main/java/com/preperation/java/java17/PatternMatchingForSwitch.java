@@ -15,12 +15,12 @@ public class PatternMatchingForSwitch {
     }
 
     // Requires --enable-preview in Java 17 (finalized in Java 21)
-    static String formatResponse(SealedPaymentResult result) {
-        return switch (result) {
-            case PaymentSuccess s -> "Paid: " + s.transactionId();
-            case PaymentFailed f  -> "Failed: " + f.reason();
-            case PaymentPending p -> "Processing...";
-        };
-    }
+//    static String formatResponse(SealedPaymentResult result) {
+//        return switch (result) {
+//            case PaymentSuccess s -> "Paid: " + s.transactionId();
+//            case PaymentFailed f  -> "Failed: " + f.reason();
+//            case PaymentPending p -> "Processing...";
+//        };
+//    }
 
 }
