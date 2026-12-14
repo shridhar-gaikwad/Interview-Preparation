@@ -1,0 +1,448 @@
+============================================= EPAM Systems L2 round (Java Fullstack) ======================================
+Topics are grouped together (Programming -> Core Java -> Concurrency -> Spring/Hibernate -> Security -> Microservices ->
+Testing -> AI basics). Programming/coding questions are kept first as asked.
+
+-----------------------------------------------------------------------------------------------------------------------
+SECTION 1: PROGRAMMING / CODING QUESTIONS
+-----------------------------------------------------------------------------------------------------------------------
+
+Q) Filter out the most frequent words and sort them lexicographically.
+    words = ["I", "love", "india", "country", "love", "i"]
+=>  Approach: count the frequency of every word (Map<String, Long>), find the maximum frequency, keep only the words
+    that have that maximum frequency, then sort the result lexicographically.
+
+    // 1) Using streams and collectors:
+    public static List<String> mostFrequentWordsSorted(String[] words) {
+
+    }
+
+    //2) Using a traditional loop-based approach:
+    public static List<String> mostFrequentWordsSortedLoop(String[] words) {
+        Map<String, Long> map = new TreeMap<>();
+        // Step 1: Count word frequency
+        for (String word : words) {
+            if (map.containsKey(word)) {    map.put(word, map.get(word) + 1);   }
+            else {  map.put(word, 1L);  }
+        }
+
+        // Step 2: Find maximum frequency
+        long max = 0;
+        for (String word : map.keySet()) {
+            if (map.get(word) > max) {  max = map.get(word);    }
+        }
+
+        // Step 3: Collect words with maximum frequency
+        List<String> result = new ArrayList<>();
+        for (String word : map.keySet()) {
+            if (map.get(word) == max) {
+                result.add(word);
+            }
+        }
+
+        // Step 4: Print result
+        System.out.println(result);
+    }
+
+    Walkthrough for the given input (case-sensitive, "I" and "i" are different keys):
+        frequency = {I=1, love=2, india=1, country=1, i=1}
+        maxFrequency = 2
+        Result = ["love"]
+
+    Follow-up (case-insensitive variant, if the interviewer wanted "I" and "i" treated as the same word):
+        Collectors.groupingBy(String::toLowerCase, Collectors.counting())
+        frequency = {i=2, love=2, india=1, country=1}   -> tie between "i" and "love"
+        Result (sorted lexicographically) = ["i", "love"]
+
+-----------------------------------------------------------------------------------------------------------------------
+Q) What will be the output of this code?
+    public class ParentClass {
+        public int parentMethod() throws ArithmeticException {
+            return 0;
+        }
+    }
+
+    public class ChildClass extends ParentClass {
+        @Override
+        public int parentMethod() throws Exception {
+            try {
+                return 10 / 0;
+            } catch (Exception e) {
+                return -1;
+            }
+        }
+    }
+    (Note: the code as pasted had typos/garbled method signatures - reconstructed above to the intended, compilable shape.)
+=>  This does NOT run - it fails at COMPILE TIME.
+    Root cause: ArithmeticException is an UNCHECKED exception (extends RuntimeException), so ParentClass.parentMethod()
+    effectively declares NO checked exceptions. When ChildClass overrides it and declares "throws Exception" (a broader,
+    CHECKED exception), this violates Java's method-overriding rule for exceptions:
+        An overriding method can throw the SAME checked exception(s), a NARROWER (subclass) checked exception, or NO
+        checked exception at all - but it can NEVER throw a NEW or BROADER checked exception than the method it overrides.
+    Compiler error: "parentMethod() in ChildClass cannot override parentMethod() in ParentClass; overridden method
+    does not throw Exception".
+    Fix: either remove "throws Exception" from the child (not needed here since the try/catch already handles it),
+    or have the parent also declare "throws Exception".
+    Unchecked exceptions (RuntimeException and its subclasses) are exempt from this rule - an overriding method is
+    always free to throw any unchecked exception regardless of what the parent declared.
+
+-----------------------------------------------------------------------------------------------------------------------
+SECTION 2: CORE JAVA - COLLECTIONS & FUNCTIONAL INTERFACES
+-----------------------------------------------------------------------------------------------------------------------
+
+Q3) filter, map (function), forEach - which functional interface do they use internally?
+=>  Stream.filter(Predicate<T>)   -> java.util.function.Predicate<T>   (boolean test(T t))
+    Stream.map(Function<T,R>)     -> java.util.function.Function<T,R> (R apply(T t))
+    Stream.forEach(Consumer<T>)   -> java.util.function.Consumer<T>   (void accept(T t))
+    All three are single-abstract-method (SAM) functional interfaces, which is exactly what lets us pass a lambda or
+    a method reference wherever they're expected.
+
+Q4) How many null keys and null values can TreeMap and TreeSet store?
+=>  TreeMap:
+        - 0 null KEYS allowed. put(null, ...) throws NullPointerException, because TreeMap orders keys by calling
+          compareTo()/the Comparator on insertion, and comparing against null fails immediately.
+        - Unlimited null VALUES allowed - any number of (different) keys can each map to a null value, since values
+          play no part in the tree's ordering.
+    TreeSet (internally backed by a TreeMap, where elements are stored as keys):
+        - 0 null ELEMENTS allowed, for the same compareTo() reason - add(null) throws NullPointerException.
+    Contrast with HashMap/HashSet (commonly asked as a follow-up):
+        - HashMap allows exactly 1 null key and multiple null values.
+        - HashSet allows exactly 1 null element.
+
+Q5) Between LinkedList and a Red-Black Tree, which provides better lookup?
+=>  A Red-Black Tree (the structure backing TreeMap/TreeSet) gives O(log n) lookup, since it's a self-balancing
+    Binary Search Tree - height is always O(log n).
+    A LinkedList gives O(n) lookup, since finding an element requires a linear scan from the head (or tail).
+    So Red-Black Tree wins decisively for lookup/search. LinkedList is only better for O(1) insertion/removal at the
+    head/tail (e.g., as a Deque/Queue), not for searching by value.
+    Related fact: since Java 8, HashMap "treeifies" a bucket into a mini Red-Black tree once it has 8+ colliding
+    entries, upgrading that bucket's worst-case lookup from O(n) to O(log n).
+
+-----------------------------------------------------------------------------------------------------------------------
+SECTION 3: CORE JAVA - JVM, MEMORY & OBJECT LIFECYCLE
+-----------------------------------------------------------------------------------------------------------------------
+
+Q6) What happens behind the scenes when we create an object using the `new` keyword?
+=>  1. Class loading: if the class isn't already loaded, the ClassLoader loads, links (verify -> prepare -> resolve),
+          and initializes it (static fields get their default/assigned values, static initializer blocks run - once,
+          the first time the class is used).
+       2. Memory allocation: the JVM allocates a contiguous block of memory on the HEAP, sized for the object's header
+          plus all instance fields.
+       3. Default initialization: every instance field is zeroed out first (0 / 0.0 / false / null) before any
+          constructor logic runs.
+       4. Constructor chain execution: the super() constructor runs first (implicitly if not written), then instance
+          variable initializers and instance initializer blocks run in source order, then the rest of the constructor
+          body executes.
+       5. Reference return: the JVM returns a reference to the new object, which gets assigned to the variable
+          (the reference itself lives on the calling thread's stack frame; the object lives on the heap).
+    Advanced note: the JIT compiler can sometimes use escape analysis to allocate a short-lived, non-escaping object
+    on the STACK instead (or perform scalar replacement), skipping heap allocation/GC entirely - a JVM optimization,
+    not something the programmer controls directly.
+
+Q7) What major changes were done in Java 8 related to memory? Why was Metaspace introduced?
+    (asked twice in this round, consolidated here with Q25 below)
+=>  Java 8 removed PermGen (Permanent Generation) entirely and replaced it with Metaspace.
+    - PermGen was part of the JVM HEAP, with a FIXED maximum size (-XX:MaxPermSize). Applications that loaded many
+      classes/classloaders at runtime (app servers, hot redeployment, frameworks generating proxy classes via CGLIB/
+      ASM, OSGi) frequently hit "java.lang.OutOfMemoryError: PermGen space".
+    - Metaspace instead uses NATIVE (off-heap) memory, and by default grows dynamically (bounded only by available
+      native/OS memory, or by -XX:MaxMetaspaceSize if explicitly set). This drastically reduced PermGen-space OOMs.
+    - It also decoupled class-metadata lifecycle from the garbage-collected Java heap, simplifying GC for the Old/
+      Young generations since they no longer need to also manage class metadata.
+    - Note: interned String literals had already moved from PermGen into the regular heap back in Java 7; Java 8's
+      Metaspace change is specifically about CLASS METADATA (not Strings).
+
+Q8) What are the different types of Java memory, and what does each store?
+=>  - Heap: all objects, instance variables, and arrays; shared across all threads. Divided into:
+          Young Generation (Eden + 2 Survivor spaces S0/S1) - new, short-lived objects; cleared by Minor GC.
+          Old Generation (Tenured) - long-lived objects that survived enough Minor GCs; cleared by Major/Full GC.
+      Since Java 8, static variables also live on the heap (attached to the Class object), not in Metaspace.
+    - Stack: one per thread; stores stack frames for each method call - local variables, method parameters, partial
+      results, and return addresses. Only holds primitive values and REFERENCES to heap objects, never the objects
+      themselves.
+    - Metaspace: class metadata - class structure, method bytecode, runtime constant pool, field/method info. Native
+      (off-heap) memory, introduced in Java 8 to replace PermGen (see Q7).
+    - PC (Program Counter) Register: one per thread; holds the address of the JVM instruction currently executing.
+    - Native Method Stack: used for native (non-Java) method calls, e.g. via JNI.
+    - String Constant Pool: part of the Heap (since Java 7); stores interned String literals so identical literals
+      can be shared/reused instead of duplicated.
+
+Q9) Which Java version did you use, and what features of it did you use?
+=>  (Tailor to your actual project - template answer below, e.g. Java 17 LTS:)
+    - Records (compact, immutable data carriers - replaces boilerplate POJOs/DTOs with getters/equals/hashCode).
+    - Sealed classes/interfaces (restrict which classes can extend/implement a type - exhaustive, safer hierarchies).
+    - Pattern matching for instanceof (no manual cast needed after the check).
+    - Text blocks (multi-line String literals, e.g. for embedded JSON/SQL).
+    - Enhanced switch expressions (arrow syntax, yield, no fall-through).
+    - Helpful NullPointerExceptions (precisely names which variable/field was null).
+    - var for local type inference (Java 10+), new HttpClient (Java 11+), and the default move to G1GC (ZGC/
+      Shenandoah available for very low-pause-time needs).
+
+-----------------------------------------------------------------------------------------------------------------------
+SECTION 4: MULTITHREADING & CONCURRENCY
+-----------------------------------------------------------------------------------------------------------------------
+
+Q10) If you want to build a custom ExecutorService, what input parameters are needed?
+=>  Build it via `new ThreadPoolExecutor(...)`, which needs:
+        - corePoolSize          - minimum number of threads kept alive even when idle.
+        - maximumPoolSize       - maximum number of threads allowed when the queue is full.
+        - keepAliveTime + TimeUnit - how long idle threads beyond corePoolSize survive before being terminated.
+        - workQueue (BlockingQueue<Runnable>) - holds tasks waiting for a free thread, e.g. LinkedBlockingQueue
+          (unbounded/bounded), ArrayBlockingQueue (bounded), or SynchronousQueue (hands off directly, no buffering).
+        - threadFactory (optional) - customizes thread creation (naming convention, daemon flag, priority, uncaught
+          exception handler) - very useful for debugging/observability.
+        - RejectedExecutionHandler (optional) - what to do when both the pool and queue are full, e.g.
+          AbortPolicy (throw), CallerRunsPolicy (run on the calling thread - natural backpressure), DiscardPolicy.
+
+Q11) Difference between supplyAsync and runAsync (CompletableFuture)?
+=>  CompletableFuture.supplyAsync(Supplier<T>) -> runs a task that RETURNS a value, giving back a CompletableFuture<T>.
+    CompletableFuture.runAsync(Runnable)       -> runs a task with NO return value, giving back a CompletableFuture<Void>.
+    Both have an overload accepting a custom Executor as the second argument; if omitted, both default to running on
+    the common ForkJoinPool (ForkJoinPool.commonPool()).
+
+Q12) What does CompletableFuture return?
+=>  A CompletableFuture<T> - which implements both Future<T> and CompletionStage<T>. It represents the eventual
+    result of an asynchronous computation. Calling .get() or .join() on it returns the actual computed value of type
+    T (blocking until it's ready, or throwing if the computation failed); runAsync's CompletableFuture<Void> simply
+    completes with no value to retrieve.
+
+Q13) Explain the Thread life cycle.
+=>  A Thread moves through these states (java.lang.Thread.State enum):
+        NEW            -> created via `new Thread(...)`, but start() not yet called.
+        RUNNABLE       -> after start(); eligible to run, actually running or waiting for CPU time from the scheduler.
+        BLOCKED        -> waiting to acquire a monitor lock (entering a synchronized block/method held by another thread).
+        WAITING        -> waiting indefinitely for another thread's action, e.g. via Object.wait() (no timeout),
+                          Thread.join() (no timeout), or LockSupport.park().
+        TIMED_WAITING  -> like WAITING, but bounded by a timeout, e.g. Thread.sleep(ms), wait(timeout), join(timeout).
+        TERMINATED     -> the run() method has completed (normally or via an uncaught exception) - cannot be restarted.
+
+Q14) I process collection elements using a parallel stream, and the same with manually created threads - but the
+     parallel stream took MORE time than the threads. What could be the possible reason?
+=>  Several likely causes:
+        1. Shared common pool contention - parallel streams use the shared, JVM-wide ForkJoinPool.commonPool(), sized
+           by default to (Runtime.availableProcessors() - 1). If other parallel streams/ForkJoin tasks are running
+           concurrently, they all contend for that same small, fixed pool - unlike a dedicated ExecutorService/thread
+           pool sized specifically for this workload.
+        2. Blocking I/O inside the parallel stream - the common pool is tuned for short, CPU-bound, non-blocking
+           tasks. If the stream's operation does blocking I/O (DB call, REST call), it starves the few common-pool
+           threads; a manually sized thread pool (e.g., 50-200 threads for I/O-bound work) handles this far better.
+        3. Poor splitting characteristics of the source - some collections (e.g., LinkedList) have a Spliterator with
+           poor SIZED/SUBSIZED characteristics, so the stream can't partition work evenly/cheaply; ArrayList/arrays
+           split much better.
+        4. Overhead not worth it for small datasets or cheap per-element work - splitting + merging has fixed
+           overhead that can outweigh the parallelism benefit when the collection is small or each element's work is
+           trivial.
+        5. Fixed parallelism vs tunable parallelism - the common pool's size is bound to CPU core count, whereas a
+           custom ExecutorService can intentionally use MORE threads than cores for I/O-bound work, achieving better
+           throughput for that specific workload.
+
+-----------------------------------------------------------------------------------------------------------------------
+SECTION 5: SPRING / HIBERNATE / JPA
+-----------------------------------------------------------------------------------------------------------------------
+
+Q15) What is Circular Dependency? How can you resolve it?
+=>  A circular dependency occurs when two (or more) components depend on each other, directly or transitively,
+    forming a cycle - e.g., Bean A needs Bean B, and Bean B needs Bean A.
+    In Spring specifically: with CONSTRUCTOR injection on both sides, Spring cannot decide which bean to fully
+    construct first, and throws BeanCurrentlyInCreationException at startup.
+    Ways to resolve it:
+        1. @Lazy on one of the dependencies - Spring injects a proxy immediately and only resolves/creates the real
+           bean on first actual use, breaking the construction-time cycle.
+        2. Switch to setter/field injection for at least one side - Spring can instantiate both beans first (skeleton
+           objects) and wire the dependencies afterward, which setter/field injection allows but constructor
+           injection does not.
+        3. Redesign to remove the cycle (the best long-term fix) - extract the shared/overlapping logic into a third
+           bean that both A and B depend on instead of depending on each other; a circular dependency is usually a
+           sign of a Single-Responsibility/Dependency-Inversion violation.
+        4. Inject an ObjectFactory<T>/Provider<T> or the ApplicationContext itself to defer the lookup until it's
+           actually needed.
+    (The same concept applies beyond Spring - e.g. circular dependencies between Maven modules, or between
+    microservices calling each other synchronously - resolved similarly: introduce an abstraction/third party, or
+    decouple via asynchronous/event-driven communication instead of direct calls.)
+
+Q16) Which Spring Boot version did you use, and what features of it did you use?
+=>  (Tailor to your actual project - template answer below, e.g. Spring Boot 3.x:)
+    - Built on Spring Framework 6, requires Java 17+ as a baseline.
+    - Migrated from the javax.* to the jakarta.* namespace (Jakarta EE 9+).
+    - Native image support via GraalVM / Spring AOT processing, for faster startup and lower memory footprint.
+    - Built-in observability via Micrometer + Micrometer Tracing (replacing Sleuth) for metrics/traces.
+    - RFC 7807 "Problem Details" support for standardized structured error responses.
+    - Virtual threads (Project Loom) support for lightweight, high-throughput blocking I/O (Spring Boot 3.2+/Java 21).
+
+Q17) I have 2 tables, Employee and Dept. I want to fetch Employee and their Department - which join will you use?
+     (answered as Employee-Department, since only these two tables were given)
+=>  Plain SQL:
+        -- Every employee is guaranteed to belong to a department:
+        SELECT e.*, d.dept_name
+        FROM Employee e
+        INNER JOIN Dept d ON e.dept_id = d.dept_id;
+
+        -- Some employees might NOT have a department yet, but should still be included:
+        SELECT e.*, d.dept_name
+        FROM Employee e
+        LEFT JOIN Dept d ON e.dept_id = d.dept_id;
+    JPA/Hibernate equivalent (avoids the N+1 problem from Q18 below, by fetching both in ONE query):
+        @Query("SELECT e FROM Employee e JOIN FETCH e.department")
+        List<Employee> findAllWithDepartment();
+    Choose INNER JOIN when the relationship is mandatory (every row on the left must have a match), and LEFT JOIN
+    when it's optional and you still want to keep unmatched rows from the left table.
+
+Q18) What is the N+1 query problem? How will you resolve it?
+=>  It happens when fetching a list of N parent entities triggers 1 query for the parents, and then, because an
+    association is LAZILY loaded, a SEPARATE query is fired for EACH of the N parents to fetch their related
+    child/association data - resulting in 1 + N total queries instead of just 1.
+    Resolution:
+        - JOIN FETCH in JPQL - fetches the association eagerly in the SAME query as the parent.
+        - @EntityGraph - declaratively define which associations to fetch eagerly, per-query/per-repository-method.
+        - @BatchSize (Hibernate-specific) - instead of one query per parent, loads associations in batches
+          (e.g., IN (id1, id2, ... id20)), cutting N queries down to N/batchSize.
+        - DTO projections - select exactly the columns needed via an explicit JOIN, skipping entity-association
+          loading altogether for read-only views.
+        - Turn on SQL logging / Hibernate statistics in dev-test to catch N+1 patterns before they reach production.
+
+Q19) What annotations are used for eager or lazy fetching in Hibernate/JPA?
+=>  @OneToMany(fetch = FetchType.LAZY)    -- LAZY by default
+    @ManyToOne(fetch = FetchType.EAGER)   -- EAGER by default (commonly overridden to LAZY explicitly)
+    @OneToOne(fetch = FetchType.EAGER)    -- EAGER by default
+    @ManyToMany(fetch = FetchType.LAZY)   -- LAZY by default
+    @Basic(fetch = FetchType.LAZY)        -- for individual columns (e.g. a large BLOB/CLOB); true laziness for
+                                              @Basic typically needs bytecode enhancement to actually take effect.
+    Best practice: explicitly default EVERYTHING to LAZY, and opt into eager loading per-query via JOIN FETCH or
+    @EntityGraph only where actually needed - this avoids accidental N+1s and unnecessary data loading.
+
+-----------------------------------------------------------------------------------------------------------------------
+SECTION 6: SECURITY
+-----------------------------------------------------------------------------------------------------------------------
+
+Q20) What is a vulnerability?
+=>  A vulnerability is a weakness or flaw in a system's code, configuration, design, or process that can be
+    EXPLOITED by a threat actor to compromise the Confidentiality, Integrity, or Availability of the system or its
+    data. Common examples: SQL Injection, Cross-Site Scripting (XSS), insecure deserialization, hardcoded secrets/
+    credentials, outdated dependencies with known CVEs, broken access control. Static analysis tools (SonarQube),
+    dependency scanners (OWASP Dependency-Check, Snyk), and DAST/SAST pipelines are used to detect these early.
+
+Q21) What authentication have you used in your application (JWT)?
+=>  JWT (JSON Web Token) based authentication with Spring Security. On successful login, the server generates a
+    signed JWT containing claims (user identity, roles/authorities, expiry). The client stores it and sends it on
+    every subsequent request via the `Authorization: Bearer <token>` header. A custom filter in Spring Security's
+    filter chain intercepts the request, validates the token's signature and expiry, and - if valid - sets the
+    authenticated principal in the SecurityContext so downstream authorization checks (@PreAuthorize, etc.) can run.
+
+Q22) Is JWT stateful or stateless? Why?
+=>  JWT-based authentication is STATELESS. The server does NOT store any session data for the user - all the
+    information needed to authenticate/authorize the request (identity, roles, expiry) is embedded directly inside
+    the token itself, and its integrity is guaranteed by a cryptographic signature. The server only needs to verify
+    that signature (and optionally check a revocation/blacklist store) rather than look anything up in a session
+    store. This is what makes JWT easy to scale horizontally - any instance of the service can validate any token
+    without needing a shared session store or sticky sessions.
+
+Q23) Are sessions stateful or stateless?
+=>  Traditional server-side HTTP sessions (e.g., Servlet HttpSession with a JSESSIONID cookie) are STATEFUL. The
+    server stores the actual session data (in memory, or externalized to a store like Redis) keyed by a session ID;
+    the client only holds a reference (the cookie) to that server-side state. Because of this, the server must look
+    up the stored state on every request, and scaling horizontally requires either sticky sessions (routing a client
+    always to the same instance) or a shared/distributed session store across all instances.
+
+-----------------------------------------------------------------------------------------------------------------------
+SECTION 7: MICROSERVICES, RESILIENCE & DEVOPS
+-----------------------------------------------------------------------------------------------------------------------
+
+Q24) I have 2 services, Payment and Inventory. Payment service uses too many threads, so Inventory service isn't
+     getting any threads. How will you restructure it so Inventory also works?
+=>  This is a classic thread-starvation problem, best solved with the BULKHEAD pattern - isolate resources (thread
+    pools/connection pools) per downstream dependency/use case so one misbehaving consumer can't exhaust resources
+    needed by another.
+        1. Give each service/call its own DEDICATED, BOUNDED thread pool instead of sharing one common pool - e.g.
+           using Resilience4j's Bulkhead, or separate @Async executors configured per use case
+           (paymentTaskExecutor vs inventoryTaskExecutor), so Payment maxing out its pool cannot starve Inventory.
+        2. If Payment and Inventory are already separate microservices but share infrastructure (e.g. a common
+           gateway thread pool, or a shared DB connection pool), scale/deploy them independently with their own
+           resource limits (separate pods/containers, separate connection pool sizing).
+        3. Apply a CIRCUIT BREAKER + TIMEOUT on calls to Payment, so if it becomes slow/overloaded, calls fail fast
+           instead of holding threads indefinitely and cascading the problem.
+        4. Prefer asynchronous/non-blocking I/O (e.g. Spring WebFlux/reactive clients) for the Payment integration,
+           so threads aren't held blocked waiting on a slow downstream call at all.
+        5. Add rate limiting on Payment-related endpoints/calls so a traffic spike there can't monopolize shared
+           resources.
+
+Q25) Explain the Outbox pattern.
+=>  The Outbox pattern solves the "dual write" problem in microservices: you often need to (a) update your own
+    database AND (b) publish an event/message (e.g. to Kafka) as part of the same business operation - but updating
+    a DB and publishing to a separate message broker cannot be done as one atomic distributed transaction.
+    How it works:
+        1. Instead of publishing directly to the broker inside the business transaction, the service writes the
+           event/message into an "outbox" table in the SAME LOCAL database, as part of the SAME transaction as the
+           actual business data change (e.g., inserting an Order row AND an OrderCreatedEvent row, atomically).
+        2. A separate process then reads new rows from the outbox table and publishes them to the message broker -
+           either via a polling publisher, or (more robustly) via Change Data Capture (CDC) tools like Debezium that
+           tail the database's transaction/write-ahead log.
+        3. Once successfully published, the outbox row is marked as processed (or deleted).
+    Benefits: guarantees that an event is published IF AND ONLY IF the corresponding DB change was committed (no
+    lost events, no events published for a rolled-back change) - without needing a distributed transaction / 2-phase
+    commit across the database and the message broker.
+
+Q26) How and why does SonarQube fail a CI/CD pipeline?
+=>  SonarQube is usually wired into the pipeline as an explicit QUALITY GATE step. The flow:
+        1. The build runs the SonarQube/SonarScanner step (e.g. `mvn sonar:sonar`), which statically analyzes the
+           code for bugs, code smells, security vulnerabilities/hotspots, duplicated code, and test coverage, then
+           uploads the results to the SonarQube server.
+        2. The SonarQube server evaluates those results against a configured QUALITY GATE - a set of conditions,
+           e.g. "0 new blocker/critical bugs", "0 new vulnerabilities", "code coverage on new code >= 80%",
+           "duplicated lines < 3%".
+        3. If ANY condition fails, the Quality Gate status comes back as FAILED.
+        4. The pipeline has a step that waits for/polls this result (e.g. `sonar.qualitygate.wait=true`, or a
+           webhook callback) - if the gate failed, that pipeline step exits with a non-zero/failed status, which
+           stops the pipeline before it can proceed to packaging/deployment.
+    This enforces a minimum quality bar automatically, preventing code that doesn't meet it from ever reaching
+    production.
+
+-----------------------------------------------------------------------------------------------------------------------
+SECTION 8: TESTING
+-----------------------------------------------------------------------------------------------------------------------
+
+Q27) Did you write JUnit tests?
+=>  Yes - JUnit 5 (Jupiter) for unit tests of the service/repository layers, typically combined with Mockito for
+    mocking dependencies, and @SpringBootTest / MockMvc / WebTestClient for slice and integration tests of
+    controllers and the full application context.
+
+Q28) What new features were introduced in JUnit 5?
+=>  JUnit 5 is actually three sub-projects: JUnit Platform (launcher/engine infra) + JUnit Jupiter (the new
+    programming/extension model) + JUnit Vintage (runs old JUnit 3/4 tests for backward compatibility).
+    Key new features vs JUnit 4:
+        - New annotations: @BeforeEach/@AfterEach (replacing @Before/@After), @BeforeAll/@AfterAll - static -
+          (replacing @BeforeClass/@AfterClass), @DisplayName (custom readable test names), @Nested (group related
+          tests in an inner class), @Tag (categorize/filter tests), @Disabled (replacing @Ignore).
+        - @ParameterizedTest with built-in sources (@ValueSource, @CsvSource, @MethodSource, @EnumSource) - far more
+          flexible than JUnit 4's separate Parameterized runner.
+        - Richer assertions: assertAll() (group multiple assertions, reports ALL failures at once instead of
+          stopping at the first), assertThrows(), assertTimeout()/assertTimeoutPreemptively() - all lambda-friendly.
+        - @ExtendWith - a unified, composable Extension model replacing JUnit 4's separate @RunWith Runners and
+          @Rule/@ClassRule, allowing multiple extensions to be combined freely.
+        - @TestFactory - supports DYNAMIC tests generated at runtime, not just fixed @Test methods.
+        - Conditional test execution: @EnabledOnOs, @EnabledIfEnvironmentVariable, @EnabledIfSystemProperty, etc.
+        - Full Java 8+ support (lambdas, streams) and improved IDE/build-tool integration via the stable Platform API.
+
+-----------------------------------------------------------------------------------------------------------------------
+SECTION 9: AI / LLM BASICS
+-----------------------------------------------------------------------------------------------------------------------
+
+Q29) What is an LLM?
+=>  LLM = Large Language Model. It's a deep-learning model, typically built on the Transformer architecture, trained
+    on massive amounts of text so it learns the statistical patterns of language. It's trained via self-supervised
+    learning (commonly predicting the next token in a sequence) on huge unlabeled text corpora, then often further
+    fine-tuned (e.g. via instruction-tuning / RLHF) to follow instructions and converse helpfully. Once trained, it
+    can perform a wide range of language tasks - text generation, summarization, translation, question-answering,
+    code generation - without needing to be specifically programmed for each one. Examples include GPT, Claude, and
+    Llama-family models.
+
+Q30) What is RAG?
+=>  RAG = Retrieval-Augmented Generation. It's a technique that combines an LLM with an external knowledge-retrieval
+    step, instead of relying purely on what the model memorized during training:
+        1. RETRIEVE: given a user's query, search an external knowledge base (often via vector/embedding similarity
+           search over a vector database) for the most relevant documents/chunks.
+        2. AUGMENT: insert that retrieved content into the prompt as additional context alongside the user's question.
+        3. GENERATE: the LLM produces its answer grounded in that retrieved, up-to-date context, rather than solely
+           from its frozen training data.
+    Benefits: significantly reduces hallucination, lets you use current/private/domain-specific data without
+    retraining or fine-tuning the model itself, and makes answers more traceable (you can cite which retrieved
+    document(s) an answer came from).
+=====================================================================================================================
